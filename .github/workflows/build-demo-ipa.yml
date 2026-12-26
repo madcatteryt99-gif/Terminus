@@ -1,0 +1,46 @@
+name: Build Demo IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "Using Xcode at: $XCODE_PATH"
+          sudo xcode-select -s "$XCODE_PATH"
+          xcodebuild -version
+
+      - name: Build archive
+        run: |
+          cd demo
+          xcodebuild archive \
+            -project Demo.xcodeproj \
+            -scheme Demo \
+            -configuration Release \
+            -archivePath $RUNNER_TEMP/Demo.xcarchive \
+            -destination "generic/platform=iOS" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Create IPA
+        run: |
+          mkdir -p $RUNNER_TEMP/Payload
+          cp -R $RUNNER_TEMP/Demo.xcarchive/Products/Applications/Demo.app $RUNNER_TEMP/Payload/
+          cd $RUNNER_TEMP
+          zip -r Demo.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Demo-IPA
+          path: ${{ runner.temp }}/Demo.ipa
